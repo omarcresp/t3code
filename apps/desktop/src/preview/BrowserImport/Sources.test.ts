@@ -114,10 +114,7 @@ describe("listSourceProfiles", () => {
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
         const context = yield* withSourceHome();
-        yield* fileSystem.writeFileString(
-          `${userDataDirectory(context)}/Local State`,
-          "{not-json",
-        );
+        yield* fileSystem.writeFileString(`${userDataDirectory(context)}/Local State`, "{not-json");
 
         assert.deepEqual(yield* listSourceProfiles(helium, context), [
           { directory: "Default", name: "Default" },

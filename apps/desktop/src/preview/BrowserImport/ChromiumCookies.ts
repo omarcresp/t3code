@@ -184,8 +184,8 @@ export const readChromiumCookies = Effect.fn("ChromiumCookies.readChromiumCookie
     keychainAccount: source.keychainAccount,
     localStatePath: source.localStatePath,
   }).pipe(
-    Effect.mapError((cause: ChromiumKeyError) =>
-      new ChromiumCookieReadError({ reason: cause.reason, cause }),
+    Effect.mapError(
+      (cause: ChromiumKeyError) => new ChromiumCookieReadError({ reason: cause.reason, cause }),
     ),
   );
 

@@ -21,7 +21,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
-export type BrowserImportEngine = "chromium" | "firefox";
+export type BrowserImportEngine = "chromium" | "firefox" | "safari";
 
 /**
  * Directory roots a definition builds its paths from. Passed in rather than
@@ -154,6 +154,26 @@ export const BROWSER_IMPORT_SOURCES: ReadonlyArray<BrowserImportSourceDefinition
     macSegments: ["net.imput.helium"],
   }),
   {
+    // Safari keeps one cookie jar for the whole app rather than per-profile,
+    // and it sits inside the app container that Full Disk Access gates.
+    id: "safari",
+    name: "Safari",
+    engine: "safari",
+    platforms: ["darwin"],
+    userDataDirectory: (context) =>
+      context.platform === "darwin"
+        ? context.path.join(
+            context.home,
+            "Library",
+            "Containers",
+            "com.apple.Safari",
+            "Data",
+            "Library",
+            "Cookies",
+          )
+        : undefined,
+  },
+  {
     id: "firefox",
     name: "Firefox",
     engine: "firefox",
@@ -161,13 +181,14 @@ export const BROWSER_IMPORT_SOURCES: ReadonlyArray<BrowserImportSourceDefinition
     userDataDirectory: (context) => {
       if (context.platform === "darwin") return macApplicationSupport(context, "Firefox");
       if (context.platform === "win32") {
-        return context.appData ? context.path.join(context.appData, "Mozilla", "Firefox") : undefined;
+        return context.appData
+          ? context.path.join(context.appData, "Mozilla", "Firefox")
+          : undefined;
       }
       return context.path.join(context.home, ".mozilla", "firefox");
     },
   },
 ];
-
 
 /**
  * Chromium stores the database as `Cookies` under the profile directory;
@@ -181,7 +202,12 @@ export const cookieDatabasePath = (
 ): string | undefined => {
   const root = definition.userDataDirectory(context);
   if (root === undefined) return undefined;
-  const fileName = definition.engine === "firefox" ? "cookies.sqlite" : "Cookies";
+  const fileName =
+    definition.engine === "firefox"
+      ? "cookies.sqlite"
+      : definition.engine === "safari"
+        ? "Cookies.binarycookies"
+        : "Cookies";
   return context.path.isAbsolute(profileDirectory)
     ? context.path.join(profileDirectory, fileName)
     : context.path.join(root, profileDirectory, fileName);
@@ -230,7 +256,6 @@ export function parseFirefoxProfiles(ini: string): ReadonlyArray<BrowserImportSo
   flush();
   return profiles;
 }
-
 
 /**
  * Resolves the roots the registry builds its paths from, from the ambient
@@ -299,6 +324,11 @@ export const listSourceProfiles = Effect.fn("BrowserImportSources.listSourceProf
   const root = definition.userDataDirectory(context);
   if (root === undefined) return [];
 
+  if (definition.engine === "safari") {
+    // One jar, no profiles: the directory is the profile.
+    return [{ directory: ".", name: "Safari" }];
+  }
+
   if (definition.engine === "firefox") {
     const declared = yield* fileSystem.readFileString(context.path.join(root, "profiles.ini")).pipe(
       Effect.map(parseFirefoxProfiles),
@@ -339,10 +369,12 @@ export const isSourceRunning = Effect.fn("BrowserImportSources.isSourceRunning")
   // Chromium writes a `SingletonLock` symlink and Firefox a `lock` /
   // `parent.lock` for as long as an instance holds the profile. Far cheaper
   // and more targeted than scanning the process table for a name.
+  //
+  // Safari holds no lock file we can observe, and unlike the others its jar
+  // is written atomically, so a running instance is not a hazard.
+  if (definition.engine === "safari") return false;
   const locks = definition.engine === "firefox" ? ["lock", "parent.lock"] : ["SingletonLock"];
-  const found = yield* Effect.forEach(locks, (lock) =>
-    entryExists(context.path.join(root, lock)),
-  );
+  const found = yield* Effect.forEach(locks, (lock) => entryExists(context.path.join(root, lock)));
   return found.some(Boolean);
 });
 

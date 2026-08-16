@@ -32,21 +32,21 @@ export interface ImportedCookie {
  *
  * Scoped: the temporary directory goes away when the caller's scope closes.
  */
-export const snapshotCookieDatabase = Effect.fn("CookieDatabase.snapshotCookieDatabase")(
-  function* (cookiePath: string) {
-    const fileSystem = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
+export const snapshotCookieDatabase = Effect.fn("CookieDatabase.snapshotCookieDatabase")(function* (
+  cookiePath: string,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
 
-    const directory = yield* fileSystem.makeTempDirectoryScoped({
-      prefix: "t3code-cookie-import-",
-    });
-    const target = path.join(directory, path.basename(cookiePath));
-    yield* fileSystem.copyFile(cookiePath, target);
-    // The sidecars only exist while the browser holds the database open, so a
-    // missing one is normal rather than a failure.
-    yield* Effect.forEach(["-wal", "-shm"], (suffix) =>
-      fileSystem.copyFile(`${cookiePath}${suffix}`, `${target}${suffix}`).pipe(Effect.ignore),
-    );
-    return target;
-  },
-);
+  const directory = yield* fileSystem.makeTempDirectoryScoped({
+    prefix: "t3code-cookie-import-",
+  });
+  const target = path.join(directory, path.basename(cookiePath));
+  yield* fileSystem.copyFile(cookiePath, target);
+  // The sidecars only exist while the browser holds the database open, so a
+  // missing one is normal rather than a failure.
+  yield* Effect.forEach(["-wal", "-shm"], (suffix) =>
+    fileSystem.copyFile(`${cookiePath}${suffix}`, `${target}${suffix}`).pipe(Effect.ignore),
+  );
+  return target;
+});

@@ -26,6 +26,7 @@ import * as BrowserSession from "../BrowserSession.ts";
 import { readChromiumCookies } from "./ChromiumCookies.ts";
 import type { ImportedCookie } from "./CookieDatabase.ts";
 import { readFirefoxCookies } from "./FirefoxCookies.ts";
+import { readSafariCookies } from "./SafariCookies.ts";
 import {
   BROWSER_IMPORT_SOURCES,
   cookieDatabasePath,
@@ -97,7 +98,8 @@ export const make = Effect.gen(function* BrowserImportMake() {
         name: definition.name,
         // Listing profiles touches the source's own files, so skip it when the
         // source is unusable anyway.
-        profiles: unavailable === undefined ? yield* listSourceProfiles(definition, pathContext) : [],
+        profiles:
+          unavailable === undefined ? yield* listSourceProfiles(definition, pathContext) : [],
         ...(unavailable === undefined ? {} : { unavailable }),
       } satisfies BrowserImportSource;
     }),
@@ -162,8 +164,9 @@ export const make = Effect.gen(function* BrowserImportMake() {
       ReadonlyArray<ImportedCookie>,
       { readonly reason: BrowserImportFailureReason },
       FileSystem.FileSystem | Path.Path | Scope.Scope | ChildProcessSpawner.ChildProcessSpawner
-    > =
-      definition.engine === "firefox"
+    > = definition.engine === "safari"
+      ? readSafariCookies(databasePath)
+      : definition.engine === "firefox"
         ? readFirefoxCookies(databasePath).pipe(
             Effect.mapError((cause) => ({ reason: "readFailed" as const, cause })),
           )
